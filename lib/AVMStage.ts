@@ -25,7 +25,7 @@ import {
 } from '@awayjs/scene';
 
 import { Stage, BitmapImage2D, Image2DParser, TouchPoint, StageQuality } from '@awayjs/stage';
-import { ContainerNode, IContainer, Partition, PickGroup, PickPool, RaycastPicker, View } from '@awayjs/view';
+import { ContainerNode, IContainer, Partition, PartitionPool, PickGroup, PickPool, RaycastPicker, View } from '@awayjs/view';
 import { DefaultRenderer, RenderGroup } from '@awayjs/renderer';
 
 import { MovieClipSoundsManager } from './factories/timelinesounds/MovieClipSoundsManager';
@@ -276,7 +276,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		//create the partition
 		this._view = new View(this._projection);
 		this._root = new DisplayObjectContainer();
-		this._partition = new Partition(this._root);
+		this._partition = PartitionPool.root.getPartition(this._root);
 		this._rootNode = this._partition.getNode(this._root);
 
 		//create the pickers
