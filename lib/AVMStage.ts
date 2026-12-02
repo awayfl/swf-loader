@@ -207,6 +207,10 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		return this._partition;
 	}
 
+	public getNode(container: IContainer): ContainerNode {
+		return this._partition.getNode(container);
+	}
+
 	public get view(): View {
 		return this._view;
 	}
