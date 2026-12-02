@@ -58,6 +58,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 	private _root: DisplayObjectContainer;
 	private _rootNode: ContainerNode;
 	private _partition: Partition;
+	private _partitionPool: PartitionPool;
 	private _renderer: DefaultRenderer;
 	private _view: View;
 	private _pickPool: PickPool;
@@ -276,7 +277,8 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		//create the partition
 		this._view = new View(this._projection);
 		this._root = new DisplayObjectContainer();
-		this._partition = PartitionPool.root.getPartition(this._root);
+		this._partitionPool = new PartitionPool();
+		this._partition = this._partitionPool.getPartition(this._root);
 		this._rootNode = this._partition.getNode(this._root);
 
 		//create the pickers
