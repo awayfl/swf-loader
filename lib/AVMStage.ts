@@ -25,7 +25,7 @@ import {
 } from '@awayjs/scene';
 
 import { Stage, BitmapImage2D, Image2DParser, TouchPoint, StageQuality } from '@awayjs/stage';
-import { ContainerNode, IContainer, PickGroup, PickPool, RaycastPicker, View } from '@awayjs/view';
+import { ContainerNode, IContainer, Partition, PickGroup, PickPool, RaycastPicker, View } from '@awayjs/view';
 import { DefaultRenderer, RenderGroup } from '@awayjs/renderer';
 
 import { MovieClipSoundsManager } from './factories/timelinesounds/MovieClipSoundsManager';
@@ -57,6 +57,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	private _root: DisplayObjectContainer;
 	private _rootNode: ContainerNode;
+	private _partition: Partition;
 	private _renderer: DefaultRenderer;
 	private _view: View;
 	private _pickPool: PickPool;
@@ -201,6 +202,10 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		return this._root;
 	}
 
+	public get partition(): Partition {
+		return this._partition;
+	}
+
 	public get rootNode(): ContainerNode {
 		return this._rootNode;
 	}
@@ -275,7 +280,8 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		//create the partition
 		this._view = new View(this._projection);
 		this._root = new DisplayObjectContainer();
-		this._rootNode = this._root.getNode(this._root);
+		this._partition = new Partition(this._root);
+		this._rootNode = this._partition.getNode(this._root);
 
 		//create the pickers
 		this._pickPool = PickGroup.getPool(this._view);
@@ -786,7 +792,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	public unprojectPoint(point: Point, targetCoordinateSpace: IContainer): Point {
 
-		const localPosition = this._root.getNode(targetCoordinateSpace)
+		const localPosition = this._partition.getNode(targetCoordinateSpace)
 			.getInverseMatrix3D()
 			.transformVector(this._view.unproject(point.x, point.y, 1000));
 
