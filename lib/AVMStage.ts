@@ -57,8 +57,8 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	private _root: DisplayObjectContainer;
 	private _rootNode: ContainerNode;
-	private _partition: PartitionNode;
-	private _partitionPool: Partition;
+	private _partitionNode: PartitionNode;
+	private _partition: Partition;
 	private _renderer: DefaultRenderer;
 	private _view: View;
 	private _pickPool: PickPool;
@@ -203,12 +203,12 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		return this._root;
 	}
 
-	public get partition(): PartitionNode {
-		return this._partition;
+	public get partitionNode(): PartitionNode {
+		return this._partitionNode;
 	}
 
 	public getNode(container: IContainer): ContainerNode {
-		return this._partition.getNode(container);
+		return this._partitionNode.getNode(container);
 	}
 
 	public get view(): View {
@@ -281,9 +281,9 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		//create the partition
 		this._view = new View(this._projection);
 		this._root = new DisplayObjectContainer();
-		this._partitionPool = new Partition(this._root);
-		this._partition = this._partitionPool.getNode(this._root);
-		this._rootNode = this._partitionPool.globalNode;
+		this._partition = new Partition(this._root);
+		this._partitionNode = this._partition.getNode(this._root);
+		this._rootNode = this._partition.globalNode;
 
 		//create the pickers
 		this._pickPool = PickGroup.getPool(this._view);
@@ -794,7 +794,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	public unprojectPoint(point: Point, targetCoordinateSpace: IContainer): Point {
 
-		const localPosition = this._partition.getNode(targetCoordinateSpace)
+		const localPosition = this._partitionNode.getNode(targetCoordinateSpace)
 			.getInverseMatrix3D()
 			.transformVector(this._view.unproject(point.x, point.y, 1000));
 
