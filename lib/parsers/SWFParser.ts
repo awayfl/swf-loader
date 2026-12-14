@@ -350,7 +350,6 @@ export class SWFParser extends ParserBase {
 		Stat.rec('parser').rec('symbols').begin();
 
 		(<any> this._factory).url = this.fileName;
-		this._content = this._factory.createDisplayObjectContainer();
 		this._awayUnresolvedSymbols = {};
 
 		if (this.abcBlocks.length && (<any> this._factory).executeABCBytes) {
