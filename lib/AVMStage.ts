@@ -319,39 +319,19 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		this._renderer.view.target = null;
 		myBitmap.invalidate();
 
-		// flip vertical:
-
+		// flip vertical
 		const oldData = myBitmap.data;
-		const myBitmap2: BitmapImage2D = new BitmapImage2D(
-			this._stageWidth,
-			this._stageHeight,
-			true,
-			0xff00ffff,
-			false
-		);
-
-		let idx = 0;
-		let color = 0;
-		for (let y = 0; y < this._stageHeight; y++) {
-			for (let x = 0; x < this._stageWidth; x++) {
-				idx = ((this._stageHeight - 1 - y) * this._stageWidth + x) * 4;
-				color = ColorUtils.ARGBtoFloat32(oldData[idx + 3], oldData[idx], oldData[idx + 1], oldData[idx + 2]);
-				myBitmap2.setPixel32(x, y, color);
-			}
-		}
-
-		myBitmap2.invalidate();
 		const htmlCanvas: HTMLCanvasElement = document.createElement('canvas');
-		htmlCanvas.width = myBitmap2.width;
-		htmlCanvas.height = myBitmap2.height;
-		/*htmlCanvas.style.position = "absolute";
-		htmlCanvas.style.top = "0px";
-		htmlCanvas.style.left = "0px";
-		htmlCanvas.style.width = "100%";*/
+		htmlCanvas.width = this._stageWidth;
+		htmlCanvas.height = this._stageHeight;
 
 		const context: CanvasRenderingContext2D = htmlCanvas.getContext('2d');
-		const imageData: ImageData = context.getImageData(0, 0, myBitmap2.width, myBitmap2.height);
-		imageData.data.set(myBitmap2.data);
+		const imageData: ImageData = context.getImageData(0, 0, this._stageWidth, this._stageHeight);
+		const rowBytes = this._stageWidth * 4;
+		for (let y = 0; y < this._stageHeight; y++) {
+			const src = (this._stageHeight - 1 - y) * rowBytes;
+			imageData.data.set(oldData.subarray(src, src + rowBytes), y * rowBytes);
+		}
 		context.putImageData(imageData, 0, 0);
 
 		if (callback)
