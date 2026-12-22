@@ -110,48 +110,51 @@ export class AVMTestHandler implements IInputRecorder {
 			return;
 		if (this.config.events && this.config.events[this.frameIdx]) {
 			for (let i = 0; i < this.config.events[this.frameIdx].length; i++) {
-				const jsonEvent = this.config.events[this.frameIdx][i];
+				const recordedEvent = this.config.events[this.frameIdx][i];
+				// recorded events are plain objects
+				const jsonEvent: any = recordedEvent.type.indexOf('touch') == 0 || recordedEvent.type.indexOf('key') == 0 ?
+					recordedEvent : new MouseEvent(recordedEvent.type, recordedEvent);
 				jsonEvent.preventDefault = () => { };
 				switch (jsonEvent.type) {
 					case 'dblclick':
-						MouseManager.getInstance(null).onDoubleClick(jsonEvent);
+						this._avmStage.mouseManager.onDoubleClick(jsonEvent);
 						break;
 					case 'touchstart':
-						MouseManager.getInstance(null).onMouseDown(jsonEvent);
+						this._avmStage.mouseManager.onMouseDown(jsonEvent);
 						break;
 					case 'mousedown':
 						if (this.config.settings.snapShotOnMouseDown)
 							this.takeSnapshot();
-						MouseManager.getInstance(null).onMouseDown(jsonEvent);
+						this._avmStage.mouseManager.onMouseDown(jsonEvent);
 						break;
 					case 'touchmove':
-						MouseManager.getInstance(null).onMouseMove(jsonEvent);
+						this._avmStage.mouseManager.onMouseMove(jsonEvent);
 						break;
 					case 'mousemove':
-						MouseManager.getInstance(null).onMouseMove(jsonEvent);
+						this._avmStage.mouseManager.onMouseMove(jsonEvent);
 						break;
 					case 'mouseup':
 						if (this.config.settings.snapShotOnMouseUP)
 							this.takeSnapshot();
-						MouseManager.getInstance(null).onMouseUp(jsonEvent);
+						this._avmStage.mouseManager.onMouseUp(jsonEvent);
 						break;
 					case 'touchend':
-						MouseManager.getInstance(null).onMouseUp(jsonEvent);
+						this._avmStage.mouseManager.onMouseUp(jsonEvent);
 						break;
 					case 'mousewheel':
-						MouseManager.getInstance(null).onMouseWheel(jsonEvent);
+						this._avmStage.mouseManager.onMouseWheel(jsonEvent);
 						break;
 					case 'mouseover':
-						MouseManager.getInstance(null).onMouseOver(jsonEvent);
+						this._avmStage.mouseManager.onMouseOver(jsonEvent);
 						break;
 					case 'mouseout':
-						MouseManager.getInstance(null).onMouseOut(jsonEvent);
+						this._avmStage.mouseManager.onMouseOut(jsonEvent);
 						break;
 					case 'keydown':
-						MouseManager.getInstance(null).onKeyDown(jsonEvent);
+						this._avmStage.mouseManager.onKeyDown(jsonEvent);
 						break;
 					case 'keyup':
-						MouseManager.getInstance(null).onKeyUp(jsonEvent);
+						this._avmStage.mouseManager.onKeyUp(jsonEvent);
 						break;
 
 				}
