@@ -313,25 +313,28 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 		const myBitmap: BitmapImage2D = new BitmapImage2D(this._stageWidth, this._stageHeight, true, 0xffffffff, false);
 
+		// flip vertically before rendering, as SceneImage2D.draw() does
+		const transform = this._projection.transform;
+		const saved = transform.matrix3D.clone();
+		const m = transform.matrix3D;
+		m.appendScale(1, -1, 1);
+		m.appendTranslation(0, this._stageHeight, 0);
+		transform.matrix3D = m;
+
 		this._renderer.queueSnapshot(myBitmap);
 		this._renderer.view.target = myBitmap;
 		this._renderer.render();
 		this._renderer.view.target = null;
+		transform.matrix3D = saved;
 		myBitmap.invalidate();
 
-		// flip vertical
-		const oldData = myBitmap.data;
 		const htmlCanvas: HTMLCanvasElement = document.createElement('canvas');
 		htmlCanvas.width = this._stageWidth;
 		htmlCanvas.height = this._stageHeight;
 
 		const context: CanvasRenderingContext2D = htmlCanvas.getContext('2d');
 		const imageData: ImageData = context.getImageData(0, 0, this._stageWidth, this._stageHeight);
-		const rowBytes = this._stageWidth * 4;
-		for (let y = 0; y < this._stageHeight; y++) {
-			const src = (this._stageHeight - 1 - y) * rowBytes;
-			imageData.data.set(oldData.subarray(src, src + rowBytes), y * rowBytes);
-		}
+		imageData.data.set(myBitmap.data.subarray(0, this._stageWidth * this._stageHeight * 4));
 		context.putImageData(imageData, 0, 0);
 
 		if (callback)
