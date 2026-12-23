@@ -222,7 +222,12 @@ export class AVMTestHandler implements IInputRecorder {
 		}
 		if (this._finished)
 			return;
-		if (this.config.settings.snapShotFrames != 0 && this.frameIdx % this.config.settings.snapShotFrames == 0)
+		const snapShotAtFrames: number[] = this.config.settings.snapShotAtFrames;
+		if (snapShotAtFrames && snapShotAtFrames.length > 0) {
+			// snapshot only on the listed frames
+			if (snapShotAtFrames.indexOf(this.frameIdx) != -1)
+				this.takeSnapshot();
+		} else if (this.config.settings.snapShotFrames != 0 && this.frameIdx % this.config.settings.snapShotFrames == 0)
 			this.takeSnapshot();
 		if (!this.config.settings.onlyTraces) {
 			if (this.frames[this.frames.length - 1].messages.length > 0) {
