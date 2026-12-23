@@ -102,6 +102,9 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	private _trapResize = false;
 	private _stage3DEntries: IStage3DCanvasEntry[] = [];
+	private _stage3DBgElement: HTMLDivElement = null;
+	private _stageBackgroundColor: number = 0xffffff;
+	private _hasVisibleStage3D: boolean = false;
 	private _layoutX: number = 0;
 	private _layoutY: number = 0;
 	private _layoutTargetWidth: number = 550;
@@ -326,7 +329,15 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		if (idx !== -1) {
 			this._stage3DEntries.splice(idx, 1);
 		}
+		if (entry && entry.canvas) {
+			entry.canvas.style.visibility = 'hidden';
+			entry.canvas.style.zIndex = '';
+		}
 		this.updateStage3DLayout();
+	}
+
+	private _stageBackgroundCss(): string {
+		return '#' + ('000000' + (this._stageBackgroundColor & 0xffffff).toString(16)).slice(-6);
 	}
 
 	public updateStage3DLayout(): void {
@@ -352,7 +363,31 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 			}
 		}
 
+		this._hasVisibleStage3D = anyVisible;
+
+		if (anyVisible && typeof document !== 'undefined') {
+			if (!this._stage3DBgElement) {
+				const bgEl = document.createElement('div');
+				bgEl.style.position = 'absolute';
+				bgEl.style.pointerEvents = 'none';
+				bgEl.style.zIndex = '0';
+				const parent = (container && container.parentNode) || document.body;
+				if (parent) parent.appendChild(bgEl);
+				this._stage3DBgElement = bgEl;
+			}
+			this._stage3DBgElement.style.left = this._layoutX + 'px';
+			this._stage3DBgElement.style.top = this._layoutY + 'px';
+			this._stage3DBgElement.style.width = this._layoutTargetWidth + 'px';
+			this._stage3DBgElement.style.height = this._layoutTargetHeight + 'px';
+			this._stage3DBgElement.style.backgroundColor = this._stageBackgroundCss();
+			this._stage3DBgElement.style.visibility = 'visible';
+		} else if (this._stage3DBgElement) {
+			this._stage3DBgElement.style.visibility = 'hidden';
+		}
+
 		if (this._view) {
+			// Clear 2D stage to (0,0,0,0) for premultiplied alpha when Stage3D is visible
+			this._view.backgroundColor = anyVisible ? 0x000000 : this._stageBackgroundColor;
 			this._view.backgroundAlpha = anyVisible ? 0 : 1;
 		}
 		if (container) {
@@ -396,8 +431,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		const context: CanvasRenderingContext2D = htmlCanvas.getContext('2d');
 		const hasStage3D = this._stage3DEntries.some(e => e.visible && e.width > 0 && e.height > 0);
 		if (hasStage3D) {
-			const bg = this._renderer.view.backgroundColor;
-			context.fillStyle = '#' + ('000000' + (bg & 0xffffff).toString(16)).slice(-6);
+			context.fillStyle = this._stageBackgroundCss();
 			context.fillRect(0, 0, htmlCanvas.width, htmlCanvas.height);
 			for (let i = 0; i < this._stage3DEntries.length; i++) {
 				const e = this._stage3DEntries[i];
@@ -813,11 +847,18 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 	}
 
 	public get color(): number {
-		return this._renderer.view.backgroundColor;
+		return this._stageBackgroundColor;
 	}
 
 	public set color(value: number) {
-		this._renderer.view.backgroundColor = value;
+		this._stageBackgroundColor = value;
+		if (this._hasVisibleStage3D) {
+			if (this._stage3DBgElement) {
+				this._stage3DBgElement.style.backgroundColor = this._stageBackgroundCss();
+			}
+		} else {
+			this._renderer.view.backgroundColor = value;
+		}
 	}
 
 	public get frameRate(): number {
