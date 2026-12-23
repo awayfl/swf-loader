@@ -53,6 +53,15 @@ function parseRelative(value: string | number, from: number): number {
 	}
 	return +value;
 }
+export interface IStage3DCanvasEntry {
+	canvas: HTMLCanvasElement;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	visible: boolean;
+}
+
 export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	private _root: DisplayObjectContainer;
@@ -92,6 +101,11 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 	private _displayState: StageDisplayState;
 
 	private _trapResize = false;
+	private _stage3DEntries: IStage3DCanvasEntry[] = [];
+	private _layoutX: number = 0;
+	private _layoutY: number = 0;
+	private _layoutTargetWidth: number = 550;
+	private _layoutTargetHeight: number = 400;
 
 	private _x: any;
 	private _y: any;
@@ -279,7 +293,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		this._projection.scale = 1000 / window.innerHeight;
 
 		//create the partition
-		this._view = new View(this._projection);
+		this._view = new View(this._projection, null, false, undefined, undefined, true);
 		this._root = new DisplayObjectContainer();
 		this._partition = new Partition(this._root);
 		this._partitionNode = this._partition.getNode(this._root);
@@ -298,6 +312,53 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		this._rendererStage.antiAlias = 0;
 		this._renderer.renderableSorter = null;//new RenderableSort2D();
 
+	}
+
+	public registerStage3D(entry: IStage3DCanvasEntry): void {
+		if (this._stage3DEntries.indexOf(entry) === -1) {
+			this._stage3DEntries.push(entry);
+		}
+		this.updateStage3DLayout();
+	}
+
+	public unregisterStage3D(entry: IStage3DCanvasEntry): void {
+		const idx = this._stage3DEntries.indexOf(entry);
+		if (idx !== -1) {
+			this._stage3DEntries.splice(idx, 1);
+		}
+		this.updateStage3DLayout();
+	}
+
+	public updateStage3DLayout(): void {
+		const container = this._rendererStage ? this._rendererStage.container : null;
+		const scaleX = this._stageWidth > 0 ? this._layoutTargetWidth / this._stageWidth : 1;
+		const scaleY = this._stageHeight > 0 ? this._layoutTargetHeight / this._stageHeight : 1;
+
+		let anyVisible = false;
+		for (let i = 0; i < this._stage3DEntries.length; i++) {
+			const entry = this._stage3DEntries[i];
+			const c = entry.canvas;
+			if (!c) continue;
+			c.style.position = 'absolute';
+			c.style.pointerEvents = 'none';
+			c.style.zIndex = '1';
+			c.style.left = (this._layoutX + entry.x * scaleX) + 'px';
+			c.style.top = (this._layoutY + entry.y * scaleY) + 'px';
+			c.style.width = (entry.width * scaleX) + 'px';
+			c.style.height = (entry.height * scaleY) + 'px';
+			c.style.visibility = entry.visible && entry.width > 0 && entry.height > 0 ? 'visible' : 'hidden';
+			if (entry.visible && entry.width > 0 && entry.height > 0) {
+				anyVisible = true;
+			}
+		}
+
+		if (this._view) {
+			this._view.backgroundAlpha = anyVisible ? 0 : 1;
+		}
+		if (container) {
+			container.style.zIndex = anyVisible ? '2' : '';
+			container.style.backgroundColor = anyVisible ? 'transparent' : '';
+		}
 	}
 
 	public playSWF(buffer: any, url: string) {
@@ -333,9 +394,30 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		htmlCanvas.height = this._stageHeight;
 
 		const context: CanvasRenderingContext2D = htmlCanvas.getContext('2d');
-		const imageData: ImageData = context.getImageData(0, 0, this._stageWidth, this._stageHeight);
-		imageData.data.set(myBitmap.data.subarray(0, this._stageWidth * this._stageHeight * 4));
-		context.putImageData(imageData, 0, 0);
+		const hasStage3D = this._stage3DEntries.some(e => e.visible && e.width > 0 && e.height > 0);
+		if (hasStage3D) {
+			const bg = this._renderer.view.backgroundColor;
+			context.fillStyle = '#' + ('000000' + (bg & 0xffffff).toString(16)).slice(-6);
+			context.fillRect(0, 0, htmlCanvas.width, htmlCanvas.height);
+			for (let i = 0; i < this._stage3DEntries.length; i++) {
+				const e = this._stage3DEntries[i];
+				if (e.visible && e.width > 0 && e.height > 0 && e.canvas) {
+					context.drawImage(e.canvas, e.x, e.y, e.width, e.height);
+				}
+			}
+			const tmp2d: HTMLCanvasElement = document.createElement('canvas');
+			tmp2d.width = this._stageWidth;
+			tmp2d.height = this._stageHeight;
+			const ctx2d = tmp2d.getContext('2d');
+			const imageData: ImageData = ctx2d.getImageData(0, 0, this._stageWidth, this._stageHeight);
+			imageData.data.set(myBitmap.data.subarray(0, this._stageWidth * this._stageHeight * 4));
+			ctx2d.putImageData(imageData, 0, 0);
+			context.drawImage(tmp2d, 0, 0);
+		} else {
+			const imageData: ImageData = context.getImageData(0, 0, this._stageWidth, this._stageHeight);
+			imageData.data.set(myBitmap.data.subarray(0, this._stageWidth * this._stageHeight * 4));
+			context.putImageData(imageData, 0, 0);
+		}
 
 		if (callback)
 			callback(htmlCanvas);
@@ -604,6 +686,14 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		// this is REQUIRED because stage set dimension relative scale
 		container.style.width = targetWidth + 'px';
 		container.style.height = targetHeight + 'px';
+
+		this._layoutX = newX;
+		this._layoutY = newY;
+		this._layoutTargetWidth = targetWidth;
+		this._layoutTargetHeight = targetHeight;
+		if (this._stage3DEntries.length > 0) {
+			this.updateStage3DLayout();
+		}
 
 		if (this._fpsTextField)
 			this._fpsTextField.style.left = (window.innerWidth * 0.5 - 50 + 'px');
