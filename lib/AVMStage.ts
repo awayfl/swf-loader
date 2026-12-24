@@ -376,6 +376,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		const tc = ctx._texContext;
 		const rt = tc._currentRT;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt._framebuffer : null);
+		if (ctx._vaoContext) ctx._vaoContext.unbindVertexArrays();
 		gl.useProgram(null);
 		ctx._currentProgram = null;
 		for (let i = 0; i < 8; i++) {
@@ -421,7 +422,6 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		for (const k of states) {
 			if (ctx[k]) ctx[k].dirty = true;
 		}
-		if (ctx._vaoContext) ctx._vaoContext.unbindVertexArrays();
 		stage._lastScissorBox = null;
 		const vp = stage._activeTargetConf && stage._activeTargetConf.target;
 		if (!vp) {
