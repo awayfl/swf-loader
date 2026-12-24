@@ -5,7 +5,7 @@ export { SWFFile } from "./lib/parsers/SWFFile";
 export { AVMVERSION } from "./lib/factories/base/AVMVersion";
 
 export { AVMEvent } from "./lib/AVMEvent";
-export { AVMStage } from "./lib/AVMStage";
+export { AVMStage, IStage3DCanvasEntry } from "./lib/AVMStage";
 export { IAVMHandler } from "./lib/IAVMHandler";
 export { IAVMStage } from "./lib/IAVMStage";
 

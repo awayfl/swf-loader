@@ -53,6 +53,16 @@ function parseRelative(value: string | number, from: number): number {
 	}
 	return +value;
 }
+export interface IStage3DCanvasEntry {
+	context3D?: any;
+	index?: number;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	visible: boolean;
+}
+
 export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	private _root: DisplayObjectContainer;
@@ -92,6 +102,13 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 	private _displayState: StageDisplayState;
 
 	private _trapResize = false;
+	private _stage3DEntries: IStage3DCanvasEntry[] = [];
+	private _s3dProg: WebGLProgram = null;
+	private _s3dBuf: WebGLBuffer = null;
+	private _s3dLocs: any = null;
+	private _savedColorMask: boolean[] = null;
+	private _savedScissor: boolean = false;
+	private _stage3DHooked: boolean = false;
 
 	private _x: any;
 	private _y: any;
@@ -294,10 +311,209 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		//create the renderer
 		this._renderer = RenderGroup.getInstance(DefaultRenderer).getRenderer<DefaultRenderer>(this._view, this._rootNode);
 		this._rendererStage = this._view.stage;
+		this._hookStage3DComposite();
 		this._rendererStage.container.style.visibility = 'hidden';
 		this._rendererStage.antiAlias = 0;
 		this._renderer.renderableSorter = null;//new RenderableSort2D();
 
+	}
+
+	public registerStage3D(entry: IStage3DCanvasEntry): void {
+		if (this._stage3DEntries.indexOf(entry) === -1) {
+			this._stage3DEntries.push(entry);
+		}
+	}
+
+	public unregisterStage3D(entry: IStage3DCanvasEntry): void {
+		const idx = this._stage3DEntries.indexOf(entry);
+		if (idx !== -1) {
+			this._stage3DEntries.splice(idx, 1);
+		}
+	}
+
+	public getAwayStageForStage3D(): Stage {
+		return this._rendererStage;
+	}
+
+	private _hookStage3DComposite(): void {
+		if (this._stage3DHooked) return;
+		this._stage3DHooked = true;
+		const view: any = this._view;
+		const origClear = view.clear.bind(view);
+		view.clear = (...args: any[]) => {
+			if (this._stage3DEntries.length) this._resetAwayGLStateBefore();
+			origClear(...args);
+			if (this._stage3DEntries.length) {
+				this._resetAwayGLStateBefore();
+				const gl: any = (this._rendererStage as any).context._gl;
+				this._savedColorMask = Array.from(gl.getParameter(gl.COLOR_WRITEMASK));
+				this._savedScissor = gl.isEnabled(gl.SCISSOR_TEST);
+				this._compositeStage3D();
+				this._resetAwayGLStateAfter();
+			}
+		};
+	}
+
+	private _resetAwayGLStateBefore(): void {
+		const stage: any = this._rendererStage;
+		const ctx: any = stage.context;
+		const gl: any = ctx._gl;
+		const tc = ctx._texContext;
+		const rt = tc._currentRT;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt._framebuffer : null);
+		const v: any = this._view;
+		gl.clearColor(v._backgroundRed, v._backgroundGreen, v._backgroundBlue, v.backgroundAlpha);
+		gl.clearDepth(1);
+		gl.clearStencil(0);
+	}
+
+	private _resetAwayGLStateAfter(): void {
+		const savedColorMask: boolean[] = this._savedColorMask;
+		const savedScissor: boolean = this._savedScissor;
+		const stage: any = this._rendererStage;
+		const ctx: any = stage.context;
+		const gl: any = ctx._gl;
+		const tc = ctx._texContext;
+		const rt = tc._currentRT;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt._framebuffer : null);
+		if (ctx._vaoContext) ctx._vaoContext.unbindVertexArrays();
+		gl.useProgram(null);
+		ctx._currentProgram = null;
+		for (let i = 0; i < 8; i++) {
+			gl.disableVertexAttribArray(i);
+			gl.activeTexture(gl.TEXTURE0 + i);
+			gl.bindTexture(gl.TEXTURE_2D, null);
+			gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+		}
+		gl.activeTexture(gl.TEXTURE0);
+		tc._lastBoundedTexture = null;
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+		ctx._lastBoundedIndexBuffer = null;
+		ctx._currentArrayBuffer = null;
+		gl.disable(gl.STENCIL_TEST);
+		gl.disable(gl.CULL_FACE);
+		gl.frontFace(gl.CCW);
+		if (savedColorMask) gl.colorMask(savedColorMask[0], savedColorMask[1], savedColorMask[2], savedColorMask[3]);
+		if (savedScissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
+		gl.depthMask(true);
+		gl.stencilMask(0xff);
+		const bs: any = ctx._blendState;
+		if (bs && bs.fixedValues) {
+			bs.fixedValues[0] = -1;
+			bs.dirty = true;
+		}
+		const bv: number[] = bs ? bs.values : null;
+		if (bv && !bv[0]) {
+			gl.disable(gl.BLEND);
+		} else {
+			gl.enable(gl.BLEND);
+			if (bv) {
+				if (bv[1] !== bv[2]) gl.blendEquationSeparate(bv[1], bv[2]); else gl.blendEquation(bv[1]);
+				if (bv[5] !== -1) gl.blendFuncSeparate(bv[3], bv[4], bv[5], bv[6]); else gl.blendFunc(bv[3], bv[4]);
+			} else {
+				gl.blendEquation(gl.FUNC_ADD);
+				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			}
+		}
+		const states = [
+			'_clearColorState', '_viewportState', '_blendState',
+			'_colorMapState', '_depthState', '_stencilState', '_cullState',
+		];
+		for (const k of states) {
+			if (ctx[k]) ctx[k].dirty = true;
+		}
+		stage._lastScissorBox = null;
+		const vp = stage._activeTargetConf && stage._activeTargetConf.target;
+		if (!vp) {
+			gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+		}
+	}
+
+	private _initStage3DProgram(gl: any): void {
+		if (this._s3dProg) return;
+		const vs = 'attribute vec2 aPos;attribute vec2 aUV;varying vec2 vUV;'
+			+ 'void main(){vUV=aUV;gl_Position=vec4(aPos,0.0,1.0);}';
+		const fs = 'precision mediump float;varying vec2 vUV;uniform sampler2D uTex;'
+			+ 'void main(){vec4 c=texture2D(uTex,vUV);gl_FragColor=vec4(c.rgb,1.0);}';
+		const compile = (type: number, src: string) => {
+			const sh = gl.createShader(type);
+			gl.shaderSource(sh, src);
+			gl.compileShader(sh);
+			return sh;
+		};
+		const prog = gl.createProgram();
+		gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+		gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+		gl.bindAttribLocation(prog, 0, 'aPos');
+		gl.bindAttribLocation(prog, 1, 'aUV');
+		gl.linkProgram(prog);
+		this._s3dProg = prog;
+		this._s3dLocs = {
+			pos: gl.getAttribLocation(prog, 'aPos'),
+			uv: gl.getAttribLocation(prog, 'aUV'),
+			tex: gl.getUniformLocation(prog, 'uTex'),
+		};
+		this._s3dBuf = gl.createBuffer();
+	}
+
+	private _compositeStage3D(): void {
+		const stage: any = this._rendererStage;
+		const gl: any = stage.context._gl;
+		const entries = this._stage3DEntries
+			.filter(e => e.visible && e.width > 0 && e.height > 0
+				&& e.context3D && e.context3D._bbPresented && e.context3D._bbTex)
+			.sort((p, q) => (p.index || 0) - (q.index || 0));
+		if (!entries.length) return;
+
+		this._initStage3DProgram(gl);
+		const isTarget = !!this._view.target;
+		const vp = gl.getParameter(gl.VIEWPORT);
+		const tgt: any = this._view.target;
+		const vpW = tgt ? tgt.width : gl.drawingBufferWidth;
+		const vpH = tgt ? tgt.height : gl.drawingBufferHeight;
+		gl.viewport(0, 0, vpW, vpH);
+		const stageW = this._stageWidth;
+		const stageH = this._stageHeight;
+
+		const ctx: any = stage.context;
+		if (ctx._vaoContext) ctx._vaoContext.unbindVertexArrays();
+		gl.useProgram(this._s3dProg);
+		gl.disable(gl.DEPTH_TEST);
+		gl.disable(gl.STENCIL_TEST);
+		gl.disable(gl.CULL_FACE);
+		gl.disable(gl.SCISSOR_TEST);
+		gl.disable(gl.BLEND);
+		gl.colorMask(true, true, true, true);
+		gl.activeTexture(gl.TEXTURE0);
+		gl.uniform1i(this._s3dLocs.tex, 0);
+		gl.bindBuffer(gl.ARRAY_BUFFER, this._s3dBuf);
+		gl.enableVertexAttribArray(this._s3dLocs.pos);
+		gl.enableVertexAttribArray(this._s3dLocs.uv);
+
+		for (const e of entries) {
+			const x0 = (e.x / stageW) * 2 - 1;
+			const x1 = ((e.x + e.width) / stageW) * 2 - 1;
+			let yTop = 1 - (e.y / stageH) * 2;
+			let yBot = 1 - ((e.y + e.height) / stageH) * 2;
+			if (isTarget) {
+				yTop = -yTop;
+				yBot = -yBot;
+			}
+			const data = new Float32Array([
+				x0, yBot, 0, 0,
+				x1, yBot, 1, 0,
+				x0, yTop, 0, 1,
+				x0, yTop, 0, 1,
+				x1, yBot, 1, 0,
+				x1, yTop, 1, 1,
+			]);
+			gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+			gl.vertexAttribPointer(this._s3dLocs.pos, 2, gl.FLOAT, false, 16, 0);
+			gl.vertexAttribPointer(this._s3dLocs.uv, 2, gl.FLOAT, false, 16, 8);
+			gl.bindTexture(gl.TEXTURE_2D, e.context3D._bbTex);
+			gl.drawArrays(gl.TRIANGLES, 0, 6);
+		}
+		gl.viewport(vp[0], vp[1], vpW, vpH);
 	}
 
 	public playSWF(buffer: any, url: string) {
