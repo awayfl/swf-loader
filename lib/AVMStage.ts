@@ -54,7 +54,6 @@ function parseRelative(value: string | number, from: number): number {
 	return +value;
 }
 export interface IStage3DCanvasEntry {
-	canvas?: HTMLCanvasElement;
 	context3D?: any;
 	index?: number;
 	x: number;
@@ -336,10 +335,6 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		return this._rendererStage;
 	}
 
-	public updateStage3DLayout(): void {
-		// Stage3D is composited in GL during view.clear()
-	}
-
 	private _hookStage3DComposite(): void {
 		if (this._stage3DHooked) return;
 		this._stage3DHooked = true;
@@ -427,7 +422,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 			if (ctx[k]) ctx[k].dirty = true;
 		}
 		if (ctx._vaoContext) ctx._vaoContext.unbindVertexArrays();
-		stage._lastScissorBox = undefined;
+		stage._lastScissorBox = null;
 		const vp = stage._activeTargetConf && stage._activeTargetConf.target;
 		if (!vp) {
 			gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -480,6 +475,8 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		const stageW = this._stageWidth;
 		const stageH = this._stageHeight;
 
+		const ctx: any = stage.context;
+		if (ctx._vaoContext) ctx._vaoContext.unbindVertexArrays();
 		gl.useProgram(this._s3dProg);
 		gl.disable(gl.DEPTH_TEST);
 		gl.disable(gl.STENCIL_TEST);
