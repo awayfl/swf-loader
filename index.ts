@@ -39,6 +39,15 @@ export { StageScaleMode } from "./lib/factories/as3webFlash/display/StageScaleMo
 export { StageAlign } from "./lib/factories/as3webFlash/display/StageAlign";
 export { MovieClipSoundsManager } from "./lib/factories/timelinesounds/MovieClipSoundsManager";
 export { MovieClipSoundStream } from "./lib/factories/timelinesounds/MovieClipSoundStream";
+export { IVideoDecoder } from "./lib/factories/video/VideoFrame";
+export {
+	VideoCodecID,
+	createVideoDecoder,
+	createVideoImage,
+	EmbeddedVideoStream,
+	EmbeddedVideoPlayer,
+	activeVideoStreams,
+} from "./lib/factories/video/VideoDecoder";
 
 export {
   isIndex,

@@ -24,6 +24,7 @@ import {
 	ISceneGraphFactory,
 } from '@awayjs/scene';
 
+import { closeActiveVideoStreams } from './factories/video/VideoDecoder';
 import { Stage, BitmapImage2D, Image2DParser, TouchPoint, StageQuality } from '@awayjs/stage';
 import { ContainerNode, IContainer, Partition, PartitionNode, PickGroup, PickPool, RaycastPicker, View } from '@awayjs/view';
 import { DefaultRenderer, RenderGroup } from '@awayjs/renderer';
@@ -211,6 +212,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 	public dispose() {
 		console.log('dispose');
+		closeActiveVideoStreams();
 		this._timer.stop();
 		this._timer = null;
 		this._avmHandler.dispose();
