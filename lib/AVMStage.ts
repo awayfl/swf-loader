@@ -345,9 +345,13 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 			origClear(...args);
 			if (this._stage3DEntries.length) {
 				this._resetAwayGLStateBefore();
-				const gl: any = (this._rendererStage as any).context._gl;
-				this._savedColorMask = Array.from(gl.getParameter(gl.COLOR_WRITEMASK));
-				this._savedScissor = gl.isEnabled(gl.SCISSOR_TEST);
+				// Read cached AwayJS state; gl.getParameter/isEnabled can stall the GPU.
+				const stage: any = this._rendererStage;
+				const ctx: any = stage.context;
+				const gl: any = ctx._gl;
+				const cm: boolean[] = ctx._colorMapState ? ctx._colorMapState.values : null;
+				this._savedColorMask = cm ? cm : Array.from(gl.getParameter(gl.COLOR_WRITEMASK));
+				this._savedScissor = !!stage._lastScissorBox;
 				this._compositeStage3D();
 				this._resetAwayGLStateAfter();
 			}
@@ -393,7 +397,7 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 		gl.disable(gl.STENCIL_TEST);
 		gl.disable(gl.CULL_FACE);
 		gl.frontFace(gl.CCW);
-		if (savedColorMask) gl.colorMask(savedColorMask[0], savedColorMask[1], savedColorMask[2], savedColorMask[3]);
+		if (savedColorMask) gl.colorMask(!!savedColorMask[0], !!savedColorMask[1], !!savedColorMask[2], !!savedColorMask[3]);
 		if (savedScissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
 		gl.depthMask(true);
 		gl.stencilMask(0xff);
@@ -467,7 +471,8 @@ export class AVMStage extends EventDispatcher implements IAVMStage {
 
 		this._initStage3DProgram(gl);
 		const isTarget = !!this._view.target;
-		const vp = gl.getParameter(gl.VIEWPORT);
+		const vs: number[] = stage.context._viewportState ? stage.context._viewportState.values : null;
+		const vp = vs || gl.getParameter(gl.VIEWPORT);
 		const tgt: any = this._view.target;
 		const vpW = tgt ? tgt.width : gl.drawingBufferWidth;
 		const vpH = tgt ? tgt.height : gl.drawingBufferHeight;
