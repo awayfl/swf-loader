@@ -13,8 +13,22 @@ export enum VideoCodecID {
 	AVC = 7
 }
 
+// Optional decoder factories (e.g. lazily loaded WASM codecs); first non-null result wins
+export type VideoDecoderFactory = (codec: number, width: number, height: number) => IVideoDecoder;
+const videoDecoderFactories: VideoDecoderFactory[] = [];
+
+export function registerVideoDecoderFactory(factory: VideoDecoderFactory): void {
+	if (videoDecoderFactories.indexOf(factory) < 0)
+		videoDecoderFactories.push(factory);
+}
+
 // Software decoder for a Flash codec id, or null if unsupported
 export function createVideoDecoder(codec: number, width: number = 0, height: number = 0): IVideoDecoder {
+	for (let i = 0; i < videoDecoderFactories.length; i++) {
+		const dec = videoDecoderFactories[i](codec, width, height);
+		if (dec)
+			return dec;
+	}
 	switch (codec) {
 		case VideoCodecID.H263:
 			return new H263Decoder();

@@ -40,9 +40,12 @@ export { StageAlign } from "./lib/factories/as3webFlash/display/StageAlign";
 export { MovieClipSoundsManager } from "./lib/factories/timelinesounds/MovieClipSoundsManager";
 export { MovieClipSoundStream } from "./lib/factories/timelinesounds/MovieClipSoundStream";
 export { IVideoDecoder } from "./lib/factories/video/VideoFrame";
+export { VP6Decoder } from "./lib/factories/video/VP6Decoder";
 export {
 	VideoCodecID,
 	createVideoDecoder,
+	registerVideoDecoderFactory,
+	VideoDecoderFactory,
 	createVideoImage,
 	EmbeddedVideoStream,
 	EmbeddedVideoPlayer,
