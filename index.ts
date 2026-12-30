@@ -1,4 +1,4 @@
-console.debug("AwayFL - SWF-Loader - 0.4.141");
+console.debug("AwayFL - SWF-Loader - 0.4.142");
 
 export { SWFFile } from "./lib/parsers/SWFFile";
 
