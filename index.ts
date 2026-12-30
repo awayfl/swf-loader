@@ -41,6 +41,7 @@ export { MovieClipSoundsManager } from "./lib/factories/timelinesounds/MovieClip
 export { MovieClipSoundStream } from "./lib/factories/timelinesounds/MovieClipSoundStream";
 export { IVideoDecoder } from "./lib/factories/video/VideoFrame";
 export { H263Decoder } from "./lib/factories/video/H263Decoder";
+export { VP6Decoder } from "./lib/factories/video/VP6Decoder";
 export {
 	VideoCodecID,
 	createVideoDecoder,
