@@ -29,6 +29,8 @@ export interface IVideoDecoder {
 	isKeyframe(data: Uint8Array): boolean;
 	decode(data: Uint8Array): boolean;
 	toRGBA(out: Uint8ClampedArray): void;
+	// Releases decoder resources (e.g. WASM memory)
+	dispose?(): void;
 }
 
 // MSB-first bit reader

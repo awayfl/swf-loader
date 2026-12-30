@@ -76,6 +76,7 @@ export class EmbeddedVideoPlayer {
 		this.stream = stream;
 		this.decoder = createVideoDecoder(stream.codec, stream.width, stream.height);
 		this.image = image || createVideoImage(stream.width, stream.height, stream.codec === VideoCodecID.VP6Alpha);
+		activeVideoStreams.push(this);
 	}
 
 	public showFrame(index: number): boolean {
@@ -109,6 +110,14 @@ export class EmbeddedVideoPlayer {
 		}
 		this.image.invalidateGPU();
 		return true;
+	}
+
+	public close(): void {
+		if (this.decoder && this.decoder.dispose)
+			this.decoder.dispose();
+		this.decoder = null;
+		const i = activeVideoStreams.indexOf(this);
+		if (i >= 0) activeVideoStreams.splice(i, 1);
 	}
 }
 
