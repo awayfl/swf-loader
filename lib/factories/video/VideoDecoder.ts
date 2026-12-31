@@ -1,8 +1,6 @@
 import { BitmapImage2D } from '@awayjs/stage';
 import { Timeline } from '@awayjs/scene';
 import { IVideoDecoder } from './VideoFrame';
-import { H263Decoder } from './H263Decoder';
-import { VP6Decoder } from './VP6Decoder';
 
 export enum VideoCodecID {
 	H263 = 2,
@@ -22,20 +20,12 @@ export function registerVideoDecoderFactory(factory: VideoDecoderFactory): void 
 		videoDecoderFactories.push(factory);
 }
 
-// Software decoder for a Flash codec id, or null if unsupported
+// Decoder from a registered factory for a Flash codec id, or null
 export function createVideoDecoder(codec: number, width: number = 0, height: number = 0): IVideoDecoder {
 	for (let i = 0; i < videoDecoderFactories.length; i++) {
 		const dec = videoDecoderFactories[i](codec, width, height);
 		if (dec)
 			return dec;
-	}
-	switch (codec) {
-		case VideoCodecID.H263:
-			return new H263Decoder();
-		case VideoCodecID.VP6:
-			return new VP6Decoder(false, width, height);
-		case VideoCodecID.VP6Alpha:
-			return new VP6Decoder(true, width, height);
 	}
 	return null;
 }
@@ -71,6 +61,11 @@ export class EmbeddedVideoPlayer {
 	public image: BitmapImage2D;
 	private decoder: IVideoDecoder;
 	private current: number = -1;
+	// Last frame requested, and whether its packets were already passed to the decoder
+	private requested: number = -1;
+	private fed: boolean = false;
+	private timer: any = 0;
+	private retries: number = 0;
 
 	constructor(stream: EmbeddedVideoStream, image: BitmapImage2D = null) {
 		this.stream = stream;
@@ -80,24 +75,50 @@ export class EmbeddedVideoPlayer {
 	}
 
 	public showFrame(index: number): boolean {
-		const dec = this.decoder, frames = this.stream.frames;
-		if (!dec || index === this.current || !frames.length)
+		const frames = this.stream.frames;
+		if (!frames.length)
 			return false;
 		index = Math.min(index, frames.length - 1);
-		let start = this.current + 1;
-		// Restart from the nearest keyframe when seeking
-		let key = index;
-		while (key > 0 && !(frames[key] && dec.isKeyframe(frames[key])))
-			key--;
-		if (this.current < 0 || index < this.current || key > start)
-			start = key;
-		let ok = false;
-		for (let i = start; i <= index; i++)
-			if (frames[i] && frames[i].length && dec.decode(frames[i]))
-				ok = true;
-		this.current = index;
-		if (!ok)
+		if (index === this.current)
 			return false;
+		this.requested = index;
+		this.fed = false;
+		this.retries = 0;
+		return this.render();
+	}
+
+	private render(): boolean {
+		const frames = this.stream.frames;
+		const index = this.requested;
+		// The decoder factory may be registered after this player was created
+		if (!this.decoder)
+			this.decoder = createVideoDecoder(this.stream.codec, this.stream.width, this.stream.height);
+		const dec = this.decoder;
+		if (!dec)
+			return false;
+		let ok = this.fed;
+		if (!this.fed) {
+			let start = this.current + 1;
+			// Restart from the nearest keyframe when seeking
+			let key = index;
+			while (key > 0 && !(frames[key] && dec.isKeyframe(frames[key])))
+				key--;
+			if (this.current < 0 || index < this.current || key > start)
+				start = key;
+			for (let i = start; i <= index; i++)
+				if (frames[i] && frames[i].length && dec.decode(frames[i]))
+					ok = true;
+			this.fed = true;
+		}
+		// A lazily loaded decoder reports ready once it has replayed the queued packets
+		if (!ok && (<any> dec).ready)
+			ok = true;
+		if (!ok) {
+			if ((<any> dec).ready === false)
+				this.retry();
+			return false;
+		}
+		this.current = index;
 		const out = this.image.getDataInternal(true);
 		if (dec.width === this.image.width && dec.height === this.image.height) {
 			dec.toRGBA(out);
@@ -112,7 +133,23 @@ export class EmbeddedVideoPlayer {
 		return true;
 	}
 
+	// Try again shortly while the decoder is still loading
+	private retry(): void {
+		// Give up after about 10 seconds if the decoder never becomes ready
+		if (this.timer || ++this.retries > 600)
+			return;
+		this.timer = setTimeout(() => {
+			this.timer = 0;
+			if (this.requested !== this.current && this.render())
+				this.image.invalidateGPU();
+		}, 16);
+	}
+
 	public close(): void {
+		if (this.timer)
+			clearTimeout(this.timer);
+		this.timer = 0;
+		this.requested = -1;
 		if (this.decoder && this.decoder.dispose)
 			this.decoder.dispose();
 		this.decoder = null;
