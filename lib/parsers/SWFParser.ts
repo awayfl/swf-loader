@@ -69,6 +69,7 @@ import {
 
 import { IButtonSymbol, ISoundSymbol, ISymbol, SYMBOL_TYPE,  } from './ISymbol';
 import { SymbolDecoder } from './SymbolDecoder';
+import { preloadVideoCodec } from '../factories/video/VideoDecoder';
 
 import { CompressionMethod } from './CompressionMethod';
 import { release } from '../factories/base/utilities/Debug';
@@ -345,7 +346,37 @@ export class SWFParser extends ParserBase {
 		}
 	}
 
+	private _videoCodecsReady: boolean = false;
+
+	// Start loading the WASM codec of every embedded video stream; resolves once all are settled
+	private preloadVideoCodecs(): Promise<void> {
+		const waits: Promise<void>[] = [];
+		const codecs: number[] = [];
+		for (const entry of this.dictionary) {
+			if (!entry || entry.tagCode !== SwfTagCode.CODE_DEFINE_VIDEO_STREAM)
+				continue;
+			const codec: number = this.getParsedTag(entry).codec;
+			if (codecs.indexOf(codec) >= 0)
+				continue;
+			codecs.push(codec);
+			const p = preloadVideoCodec(codec);
+			if (p)
+				waits.push(p);
+		}
+		return waits.length ? Promise.all(waits).then(() => undefined) : null;
+	}
+
 	private parseSymbols() {
+
+		// Hold the SWF until the codecs of its embedded videos are loaded, so frames decode synchronously
+		if (!this._videoCodecsReady) {
+			this._videoCodecsReady = true;
+			const wait = this.preloadVideoCodecs();
+			if (wait) {
+				wait.then(() => this.parseSymbols());
+				return;
+			}
+		}
 
 		Stat.rec('parser').rec('symbols').begin();
 

@@ -20,6 +20,28 @@ export function registerVideoDecoderFactory(factory: VideoDecoderFactory): void 
 		videoDecoderFactories.push(factory);
 }
 
+// Preloads the WASM codec for a Flash codec id; returns a promise while it loads, or null
+export type VideoCodecPreload = (codec: number) => Promise<void>;
+const videoCodecPreloads: VideoCodecPreload[] = [];
+
+export function registerVideoCodecPreload(preload: VideoCodecPreload): void {
+	if (videoCodecPreloads.indexOf(preload) < 0)
+		videoCodecPreloads.push(preload);
+}
+
+// Resolves once every registered preload for this codec has settled; null if nothing is loading
+export function preloadVideoCodec(codec: number): Promise<void> {
+	const waits: Promise<void>[] = [];
+	for (let i = 0; i < videoCodecPreloads.length; i++) {
+		try {
+			const p = videoCodecPreloads[i](codec);
+			if (p)
+				waits.push(Promise.resolve(p).then(() => undefined, () => undefined));
+		} catch (e) { /* a failed preload must not block the SWF */ }
+	}
+	return waits.length ? Promise.all(waits).then(() => undefined) : null;
+}
+
 // Decoder from a registered factory for a Flash codec id, or null
 export function createVideoDecoder(codec: number, width: number = 0, height: number = 0): IVideoDecoder {
 	for (let i = 0; i < videoDecoderFactories.length; i++) {
