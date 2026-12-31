@@ -66,6 +66,8 @@ export class EmbeddedVideoPlayer {
 	private fed: boolean = false;
 	private timer: any = 0;
 	private retries: number = 0;
+	// Called when a retry renders a frame that showFrame could not return yet
+	public onFrame: () => void = null;
 
 	constructor(stream: EmbeddedVideoStream, image: BitmapImage2D = null) {
 		this.stream = stream;
@@ -96,7 +98,7 @@ export class EmbeddedVideoPlayer {
 		const dec = this.decoder;
 		if (!dec)
 			return false;
-		let ok = this.fed;
+		let ok = false;
 		if (!this.fed) {
 			let start = this.current + 1;
 			// Restart from the nearest keyframe when seeking
@@ -140,8 +142,11 @@ export class EmbeddedVideoPlayer {
 			return;
 		this.timer = setTimeout(() => {
 			this.timer = 0;
-			if (this.requested !== this.current && this.render())
+			if (this.requested !== this.current && this.render()) {
 				this.image.invalidateGPU();
+				if (this.onFrame)
+					this.onFrame();
+			}
 		}, 16);
 	}
 
@@ -150,6 +155,7 @@ export class EmbeddedVideoPlayer {
 			clearTimeout(this.timer);
 		this.timer = 0;
 		this.requested = -1;
+		this.onFrame = null;
 		if (this.decoder && this.decoder.dispose)
 			this.decoder.dispose();
 		this.decoder = null;
