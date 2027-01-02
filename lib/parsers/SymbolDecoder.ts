@@ -453,8 +453,17 @@ export class SymbolDecoder {
 
 	public _createBinary(symbol: IBinarySymbol, target?: any, name?: string): IAsset {
 
-		if ((<any> this.factory).createBinarySymbol)
-			(<any> this.factory).createBinarySymbol(symbol);
+		const factory = <any> this.factory;
+
+		if (factory.createBinarySymbol) {
+			factory.createBinarySymbol(symbol);
+			const aliases = this.parser.symbolClassAliases[symbol.id];
+			if (aliases) {
+				aliases.forEach((className) => {
+					factory.createBinarySymbol({ ...symbol, className });
+				});
+			}
+		}
 
 		/*
         const bin = new ByteArray(bs.byteLength);

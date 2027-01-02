@@ -111,6 +111,7 @@ export class SWFParser extends ParserBase {
 	private env: any;
 
 	public symbolClassesMap: string[];
+	public symbolClassAliases: Set<string>[];
 	public symbolClassesList: { id: number; className: string }[];
 	private eagerlyParsedSymbolsMap: EagerlyParsedDictionaryEntry[];
 	private eagerlyParsedSymbolsList: EagerlyParsedDictionaryEntry[];
@@ -579,6 +580,7 @@ export class SWFParser extends ParserBase {
 		this.fonts = [];
 
 		this.symbolClassesMap = [];
+		this.symbolClassAliases = [];
 		this.symbolClassesList = [];
 		this.eagerlyParsedSymbolsMap = [];
 		this.eagerlyParsedSymbolsList = [];
@@ -1011,6 +1013,15 @@ export class SWFParser extends ParserBase {
 					   console.log('Registering symbol class ' + symbolClassName + ' to symbol ' + symbolId);
 					 }*/
 					//console.log('Registering symbol class ' + symbolClassName + ' to symbol ' + symbolId);
+					const previous = this.symbolClassesMap[symbolId];
+					if (previous !== undefined && previous !== symbolClassName) {
+						let aliases = this.symbolClassAliases[symbolId];
+						if (!aliases) {
+							aliases = this.symbolClassAliases[symbolId] = new Set<string>();
+						}
+						aliases.add(previous);
+						aliases.delete(symbolClassName);
+					}
 					this.symbolClassesMap[symbolId] = symbolClassName;
 					this.symbolClassesList.push({ id: symbolId, className: symbolClassName });
 				}
