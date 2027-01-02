@@ -42,6 +42,7 @@ import { SWFFrame } from './SWFFrame';
 import { ColorUtils, IAsset, Rectangle, WaveAudio } from '@awayjs/core';
 import { Matrix, ColorTransform } from '../factories/base/SWFTags';
 import { SWFParser } from './SWFParser';
+import { createVideoImage, EmbeddedVideoPlayer, EmbeddedVideoStream, SET_VIDEO_FRAME } from '../factories/video/VideoDecoder';
 
 const noTimelineDebug = true;
 const noExportsDebug = true;
@@ -464,14 +465,19 @@ export class SymbolDecoder {
 	}
 
 	public _createVideo(symbol: IVideoSymbol, target: any, name?: string): IAsset {
-		const dummyVideo = new BitmapImage2D(symbol.width, symbol.height, false, 0x00ff00, false);
-		dummyVideo._symbol = symbol as any;
+		const stream = new EmbeddedVideoStream(symbol.width, symbol.height, (<any> symbol).codec,
+			symbol.deblocking, symbol.smoothing);
+		// Shared image for factories without their own video instances
+		const image: any = createVideoImage(symbol.width, symbol.height, true);
+		image._symbol = symbol;
+		image.videoStream = stream;
+		image.videoPlayer = new EmbeddedVideoPlayer(stream, image);
 
-		(<any>dummyVideo).className = this.parser.symbolClassesMap[symbol.id] ?
+		image.className = this.parser.symbolClassesMap[symbol.id] ?
 			this.parser.symbolClassesMap[symbol.id] : symbol.className;
-		dummyVideo.name = (<any>dummyVideo).className;
+		image.name = image.className;
 
-		return dummyVideo;
+		return image;
 	}
 
 	public createAwaySymbol<T extends IAsset = IAsset>(symbol: ISymbol | number, target?: IAsset, name?: string): T {
@@ -687,6 +693,21 @@ export class SymbolDecoder {
 		// there only 1 command for graphics if it use a bitmapFill
 		// try to optimise it to simple rectangle shape
 		let tryOptimiseGraphics = framesLen === 1;
+
+		// Collect embedded video frames up front so seeking works
+		for (i = 0; i < framesLen; i++) {
+			const tags: any[] = swfFrames[i].controlTags;
+			if (!tags)
+				continue;
+			for (ct = 0; ct < tags.length; ct++) {
+				if (tags[ct].tagCode !== SwfTagCode.CODE_VIDEO_FRAME)
+					continue;
+				tag = this.parser.getParsedTag(tags[ct]);
+				const video: any = getSymbol(tag.streamId);
+				if (video && video.videoStream)
+					video.videoStream.frames[tag.frameNum] = tag.videoData;
+			}
+		}
 
 		for (i = 0; i < framesLen; i++) {
 			noTimelineDebug || console.log('	process frame:', i + 1, '/', framesLen);
@@ -1049,8 +1070,10 @@ export class SymbolDecoder {
 								if (placeObjectTag.flags & PlaceObjectFlags.HasRatio) {
 									if (!awaySymbol)
 										awaySymbol = getSymbol(child.id);
-									if (awaySymbol.isAsset(MorphSprite))
+									if (awaySymbol.isAsset(MorphSprite) || (<any> awaySymbol).videoStream)
 										ratio = placeObjectTag.ratio;
+								} else if (awaySymbol && (<any> awaySymbol).videoStream) {
+									ratio = 0;
 								}
 
 								if (child) {
@@ -1067,6 +1090,8 @@ export class SymbolDecoder {
 									throw ('error in add command');
 								}
 
+								break;
+							case SwfTagCode.CODE_VIDEO_FRAME:
 								break;
 							default:
 								console.log('unknown timeline command tag', tag);
@@ -1293,7 +1318,8 @@ export class SymbolDecoder {
 
 							if (updateCmd.ratio != null && updateCmd.ratio >= 0) {
 								num_updated_props++;
-								propStreamType.push(TimelineActionType.SET_RATIO);
+								propStreamType.push(child.awayChild && child.awayChild.videoStream ?
+									SET_VIDEO_FRAME : TimelineActionType.SET_RATIO);
 								propStreamIndex.push(propStreamInt.length);
 								propStreamInt.push(updateCmd.ratio | 0);
 								//console.log("PlaceObjectFlags.HasRatio", placeObjectTag, child);
